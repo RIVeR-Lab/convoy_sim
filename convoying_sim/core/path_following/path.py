@@ -1,4 +1,4 @@
-# Made by Mack LaRosa
+# Made by Mack La Rosa
 # Reference path generator for the leader's path following.
 import numpy as np
 

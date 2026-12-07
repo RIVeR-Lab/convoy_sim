@@ -1,4 +1,4 @@
-# Made by Mack LaRosa
+# Made by Mack La Rosa
 # Path-following controllers for the Convoy sim.
 # Every controller shares the same interface:
 #     ctrl.set_path(path)                  path: (N, 2) array of waypoints, in order
