@@ -25,6 +25,11 @@ Z_TIME_LABEL = 20
 # WORLD VIEW
 #========================================#
 
+def has_data(results, key: str) -> bool:
+    """Whether results holds a non-empty entry, so files saved before PATH mode (or in other modes) still plot"""
+    return key in results and results[key].size > 0
+
+
 def world_z(vehicle_id: int, num_vehicles: int, base: int = 0) -> int:
     """Draw order for the world view: lower vehicle ids on top"""
     return base + num_vehicles - vehicle_id
@@ -68,6 +73,12 @@ def draw_world(ax, results, config) -> None:
         ax.annotate(f"{step * sim_dt:g}s", (mark_x, mark_y), xytext=style.time_label_offset, textcoords='offset points',
                     fontsize=style.time_label_font_size, zorder=world_z(LEADER_ID, num_vehicles, Z_TIME_LABEL))
 
+    # Reference path, PATH mode only
+    if has_data(results, "ref_path"):
+        ref_path = results["ref_path"]
+        ax.plot(ref_path[:, 0], ref_path[:, 1], color=style.ref_path_color, linestyle='--', lw=style.ref_path_linewidth,
+                alpha=style.ref_path_alpha, label="reference", zorder=style.ref_path_zorder)
+
     # Limits
     if style.do_autoscale_world:
         points = poses[:, :, :2].reshape(-1, 2)  # m
@@ -105,6 +116,13 @@ def print_error_summary(results) -> None:
         all_values = results[key]
         print(f"  overall: max {np.nanmax(all_values):.4f}  median {np.nanmedian(all_values):.4f}  mean {np.nanmean(all_values):.4f}")
 
+    if has_data(results, "lead_cte"):
+        print("Leader Cross-Track Error (m)")
+        for label, key in [("rear", "lead_cte"), ("front", "lead_cte_front")]:
+            values = results[key]
+            print(f"  {label}: max {np.nanmax(values):.4f}  median {np.nanmedian(values):.4f}  "
+                  f"mean {np.nanmean(values):.4f}  rms {np.sqrt(np.nanmean(values**2)):.4f}")
+
 
 def plot_results(results, config) -> None:
     """One window: world view on the left, error metrics stacked on the right.  `results` is a results dict or npz."""
@@ -113,10 +131,12 @@ def plot_results(results, config) -> None:
     follower_ids = list(results["follower_ids"])
 
     fig = plt.figure(figsize=style.fig_size)
-    grid = fig.add_gridspec(len(METRICS), 2, width_ratios=style.metrics_width_ratios)
+    has_leader_cte = has_data(results, "lead_cte")
+    num_rows = len(METRICS) + int(has_leader_cte)
+    grid = fig.add_gridspec(num_rows, 2, width_ratios=style.metrics_width_ratios)
     ax_world = fig.add_subplot(grid[:, 0])
     ax_metrics = [fig.add_subplot(grid[0, 1])]
-    ax_metrics += [fig.add_subplot(grid[row, 1], sharex=ax_metrics[0]) for row in range(1, len(METRICS))]
+    ax_metrics += [fig.add_subplot(grid[row, 1], sharex=ax_metrics[0]) for row in range(1, num_rows)]
 
     # Metrics
     for ax_metric, (key, title) in zip(ax_metrics, METRICS):
@@ -127,6 +147,17 @@ def plot_results(results, config) -> None:
         ax_metric.set_ylabel("Error (m)")
         ax_metric.grid(alpha=style.grid_alpha)
         ax_metric.tick_params(labelbottom=(ax_metric is ax_metrics[-1]))
+
+    # Leader cross-track error, PATH mode only
+    if has_leader_cte:
+        ax_leader = ax_metrics[-1]
+        ax_leader.plot(t, results["lead_cte"], color=style.vehicle_colors[LEADER_ID], label="rear axle")
+        ax_leader.plot(t, results["lead_cte_front"], color=style.front_cte_color, lw=style.front_cte_linewidth,
+                       label="front axle")
+        ax_leader.set_title("Leader Cross-Track Error")
+        ax_leader.set_ylabel("Error (m)")
+        ax_leader.grid(alpha=style.grid_alpha)
+        ax_leader.legend(fontsize=style.legend_font_size)
     ax_metrics[-1].set_xlabel("Time (s)")
 
     # World view

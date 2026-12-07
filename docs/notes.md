@@ -1,5 +1,13 @@
 # Notes
 
+## 7 - 2026-12-07: Leader path following (Mack's code)
+- Merged Mack LaRosa's `PATH` leader mode from his older sim into `core/path_following/` (`path.py` S-curve generator, `path_control.py` with `Stanley` and `PathMPC`), kept recognizable and headed with his name.  Only his path additions were taken; the rest of his sim was the old version of what exists.
+- Tunables moved to `leader_path` in `config.yaml` (his constructor defaults removed, single source of truth); `leader_controller`/`mpc_track_point`, which his sim ignored, are now `leader_path.controller`/`track_point`.
+- `Simulation` builds the controller in PATH mode and records leader cross-track error (rear and front axle).  `lateral_deviation` takes the hidden prefix as an argument; the leader's reference path uses none (his sim prepended the follower prefix).
+- Plots: reference path overlay, a leader CTE row, and CTE stats with RMS; all skipped if the results lack them, so old files still plot.
+- Checked PATH mode with both controllers (MPC front: rms 0.014 m rear, 0.008 m front); no test files, per project default.
+- `convoying_sim/config.yaml` got section banners (run, simulation, vehicle and sensors, estimation and control, plotting); no values changed.
+
 ## 6 - 2026-11-13: Driveability analyzer
 - `driveable.py` → `driveability_analyzer.py`; `DriveableMap` → `DriveabilityMap` (3D heading stack); config section `driveable` → `driveability`.  Vehicle limits (pitch, roll, step, roughness, margin) moved under `vehicle`; `max_slope_deg` split into `max_pitch_deg` and `max_roll_deg`.
 - Decisions: 16 heading bins (8 computed, mirrored by the 180° symmetry); oriented rectangle footprint; any bad cell under it blocks; unknown cells and the map edge block; clearance = max rise above a footprint plane fit (so slopes pass, bumps fail).

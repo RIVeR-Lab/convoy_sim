@@ -16,6 +16,7 @@ Hardware is at the level of the 2026 SSRR Paper: the original no_track control i
 3. **MPC reachability check**: hold (zero command) if the target point bearing is beyond `ahead_angle`.  See `MPC.solve` in `convoying_sim/core/mpc.py`.
 4. **MPC warm start**: reuse the previous plan shifted by one step.  See `MPC.solve` in `convoying_sim/core/mpc.py`.
 5. **MPC analytic gradient** (speed only, same objective): `MPC.cost_and_gradient` in `convoying_sim/core/mpc.py` passes the exact gradient to the optimizer instead of finite differences, cutting the solve time several-fold.  Worth adopting if the hardware solve time is a limit.
+6. **Leader path following** (Mack LaRosa): the leader steers along a reference path with `PathMPC` (front axle tracking) or `Stanley`.  See `convoying_sim/core/path_following/path_control.py`, its use in `Simulation.build_leader_controller` and `Simulation.step` (`core/sim.py`), and `leader_path` in `convoying_sim/config.yaml`.
 
 
 

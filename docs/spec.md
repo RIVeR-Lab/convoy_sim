@@ -12,11 +12,12 @@ Two simulators: `convoying_sim/` (the followers' algorithms) and `planning_sim/`
 
 ### Layout
 - `main.py`: entry point (`python convoying_sim/main.py`).  Builds the simulation, runs it, then saves and plots.
-- `config.yaml`: every tunable parameter.  `_deg` keys are converted to radians (`_rad`) on load.
+- `config.yaml`: every tunable parameter, grouped under banner headers (run, simulation, vehicle and sensors, estimation and control, plotting).  `_deg` keys are converted to radians (`_rad`) on load.
 - `plot.py`: plots a saved results file.
 - `core/sim.py`: `Simulation` class, the sim logic with no entry point.  `step()` advances one step; `build_results()` packages the history.
 - `core/ekf.py`: per-follower EKF of the target's pose and speed in the follower's body frame, fed by lidar (x, y) and pozyx (range).
 - `core/mpc.py`: per-follower MPC that tracks a target point behind the vehicle ahead; holds if the target is behind it.  Solved with L-BFGS-B using an analytic gradient and a shifted warm start.
+- `core/path_following/`: Mack LaRosa's leader path following.  `path.py` generates the S-curve reference path; `path_control.py` has `Stanley` and `PathMPC` (an N-step steering MPC tracking the front or rear axle), set by `leader_path` in the config.
 - `core/vehicle.py`: bicycle model and `LEADER_ID`.
 - `core/config.py`: yaml loader.
 - `core/plotting.py`: world view and error plots.
@@ -24,7 +25,7 @@ Two simulators: `convoying_sim/` (the followers' algorithms) and `planning_sim/`
 
 ### Per Step
 1. Each EKF updates with noisy lidar and pozyx (and optionally the neighbors' commands, `sim.do_enable_crosstalk`).
-2. The leader is commanded (circle, random, or manual).  Each follower's MPC solves from its EKF.
+2. The leader is commanded (circle, random, manual, or path: its controller follows `ref_path`, and the cross-track error of its rear and front axle is recorded).  Each follower's MPC solves from its EKF.
 3. True dynamics advance on a simulated clock (`sim.dt`), independent of wall time.
 4. Estimator error, tracking error, and lateral deviation from the leader's trail are recorded.
 

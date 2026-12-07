@@ -1,6 +1,8 @@
 # All tunable parameters for convoying_sim.
-# Keys ending in `_deg` are converted to radians on load and read in code as `_rad`.
-# `output_file` is relative to this file.
+
+#========================================#
+# RUN
+#========================================#
 
 run:
   visualization_mode: LIVE  # LIVE (draw every step, paced to real time) or END_PLOT (run fast, plot at the end)
@@ -9,6 +11,17 @@ run:
   live_min_pause: 0.001  # s, lets the live window process events even when the step is slow
   progress_bar_width: 30  # characters
   do_debug_print: false
+
+
+
+
+
+
+
+
+#========================================#
+# SIMULATION
+#========================================#
 
 sim:
   duration: 60  # s of simulated time
@@ -25,12 +38,44 @@ sim:
   do_enable_crosstalk: true
 
 leader:
-  mode: RANDOM  # MANUAL (arrow keys, LIVE only), CIRCLE, or RANDOM
+  mode: RANDOM  # MANUAL (arrow keys, LIVE only), CIRCLE, RANDOM, or PATH (follows the `leader_path` reference)
   delta_deg: 15  # steering, circle mode
   vel: 0.8  # m/s, circle speed and random speed upper bound
   period: 4.0  # s, between random commands
   resample_window: 0.2  # s, at the start of each period during which a new random command is drawn
   max_angle_deg: 18  # random steering bound
+
+
+
+
+
+
+#===============# LEADER PATH FOLLOWING #===============#
+
+# PATH mode only.  Speed is `leader.vel` and the steering limit is `leader.max_angle_deg`.
+leader_path:
+  controller: MPC  # MPC or STANLEY
+  track_point: front  # MPC only: front (front axle on the path) or rear (rear axle on the path)
+  window: 200  # waypoints searched ahead of the last match (2 m at 0.01 m spacing)
+  horizon: 20  # steps, MPC
+  w_p: 1.0  # MPC lateral error
+  w_theta: 0.5  # MPC heading error
+  w_delta: 0.0  # MPC steering versus curvature feedforward
+  w_ddelta: 0.1  # MPC steering rate
+  stanley_k: 1.5  # cross-track gain
+  stanley_ks: 0.3  # m/s, speed softening
+  path:  # S-curve from Mack's generator
+    length: 48  # m
+    amplitude: 1.0  # m
+    wavelength: 8.0  # m
+    spacing: 0.01  # m between waypoints
+
+
+
+
+
+
+#===============# MANUAL CONTROL #===============#
 
 manual:
   vel_step: 0.1  # m/s per key press
@@ -38,8 +83,21 @@ manual:
   delta_step_deg: 15  # per key press
   delta_max_deg: 45
 
+
+
+
+
+
+
+
+#========================================#
+# VEHICLE AND SENSORS
+#========================================#
+
 vehicle:
   wheelbase: 0.33  # m, shared by the vehicle, EKF, and MPC models
+
+
 
 sensors:
   lidar_noise_x: 0.05  # m, also the EKF measurement noise
@@ -49,6 +107,17 @@ sensors:
   do_drop_lidar: false
   do_drop_pozyx: false
 
+
+
+
+
+
+
+
+#========================================#
+# ESTIMATION AND CONTROL
+#========================================#
+
 ekf:
   # Process noise rates, per second of elapsed time (the EKF scales Q by dt).
   # NOTE: 0.3 /s at 0.1 s steps matches the old errorplot tuning, which added Q three times per step (0.01 each)
@@ -56,6 +125,8 @@ ekf:
   q_y: 0.3
   q_theta: 0.3
   q_vel: 0.3
+
+
 
 mpc:
   horizon: 10  # steps
@@ -71,6 +142,17 @@ mpc:
   delta_min_deg: -45
   delta_max_deg: 45
   ahead_angle_deg: 90  # target bearing beyond this is unreachable (can't reverse)
+
+
+
+
+
+
+
+
+#========================================#
+# PLOTTING
+#========================================#
 
 plot:
   fig_size: [8.55, 4.75]  # in, (width, height)
@@ -95,3 +177,9 @@ plot:
   fov_radius: 2.5  # m
   do_visualize_lidar_fov: false
   grid_alpha: 0.3
+  ref_path_color: k
+  ref_path_linewidth: 1
+  ref_path_alpha: 0.6
+  ref_path_zorder: 0
+  front_cte_color: k  # leader cross-track error of the front axle (the rear axle uses the leader's color)
+  front_cte_linewidth: 1

@@ -8,6 +8,8 @@ import numpy as np
 from .vehicle import Vehicle, LEADER_ID
 from .ekf import EKF
 from .mpc import MPC
+from .path_following.path import generatePath
+from .path_following.path_control import Stanley, PathMPC
 
 
 #========================================#
@@ -18,6 +20,12 @@ class LEADER_MODES(IntEnum):
     MANUAL = 0  # driven through `leader_manual`, which a live view updates from the keyboard
     CIRCLE = 1
     RANDOM = 2
+    PATH = 3  # follows `ref_path` with a path controller
+
+
+class PATH_CONTROLLERS(IntEnum):
+    MPC = 0
+    STANLEY = 1
 
 
 
@@ -79,7 +87,15 @@ class Simulation():
             "est": {follower_id: [] for follower_id in self.follower_ids},
             "trk": {follower_id: [] for follower_id in self.follower_ids},
             "lat": {follower_id: [] for follower_id in self.follower_ids},
+            "lead_cte": [],  # leader rear axle to the reference path, PATH mode only
+            "lead_cte_front": [],  # leader front axle to the reference path, PATH mode only
         }
+
+        # Leader path following
+        self.ref_path = np.empty((0, 2))  # m, (N, 2) waypoints; empty outside PATH mode
+        self.leader_controller = None
+        if self.leader_mode == LEADER_MODES.PATH:
+            self.build_leader_controller()
 
 
     @property
@@ -92,6 +108,27 @@ class Simulation():
         """Create a stationary vehicle at the start line"""
         return Vehicle(vehicle_id=vehicle_id, x=x, y=self.config.sim.start_y, theta=0, vel=0,
                        wheelbase=self.config.vehicle.wheelbase)
+
+
+    def build_leader_controller(self) -> None:
+        """Generate the reference path and the controller that makes the leader follow it"""
+        path_config = self.config.leader_path
+        leader = self.config.leader
+        generator = path_config.path
+        self.ref_path = generatePath(generator.length, generator.amplitude, generator.wavelength, generator.spacing,
+                                     self.config.sim.start_y)
+
+        if PATH_CONTROLLERS[path_config.controller] == PATH_CONTROLLERS.STANLEY:
+            self.leader_controller = Stanley(k=path_config.stanley_k, ks=path_config.stanley_ks,
+                                             L=self.config.vehicle.wheelbase, delta_max=leader.max_angle_rad,
+                                             window=path_config.window)
+        else:
+            self.leader_controller = PathMPC(N=path_config.horizon, dt=self.dt, v_ref=leader.vel,
+                                             L=self.config.vehicle.wheelbase, delta_max=leader.max_angle_rad,
+                                             w_p=path_config.w_p, w_theta=path_config.w_theta,
+                                             w_delta=path_config.w_delta, w_ddelta=path_config.w_ddelta,
+                                             window=path_config.window, track_point=path_config.track_point)
+        self.leader_controller.set_path(self.ref_path)
 
 
 
@@ -155,14 +192,15 @@ class Simulation():
         return c*dx - s*dy, s*dx + c*dy, wrap_angle(vehicle_target.theta - vehicle_center.theta)
 
 
-    def lateral_deviation(self, point: tuple, trail: deque, key: int) -> float:
+    def lateral_deviation(self, point: tuple, trail, key, prefix: np.ndarray) -> float:
         """Min distance from a point to the polyline of a trail, searching only near the previous match
-        so a path that loops back on itself doesn't match a far-away (in time) portion"""
+        so a path that loops back on itself doesn't match a far-away (in time) portion.
+        `prefix` is a hidden extension of the path backwards from its start (empty for none)"""
         if len(trail) < 1:
             return float('nan')
 
-        # Hidden extension of the path backwards from its start so followers behind the start measure cross-track
-        path_points = np.vstack([self.path_prefix, np.asarray(trail)])
+        # Hidden extension lets followers behind the start measure cross-track
+        path_points = np.vstack([prefix, np.asarray(trail)])
         segment_starts, segment_ends = path_points[:-1], path_points[1:]
 
         # Restrict to a window of segments around the last match
@@ -202,7 +240,8 @@ class Simulation():
 
             # Lateral deviation from the leader's trail
             vehicle = self.vehicles[follower_id]
-            lat[follower_id] = self.lateral_deviation((vehicle.x, vehicle.y), self.trails[LEADER_ID], key=follower_id)
+            lat[follower_id] = self.lateral_deviation((vehicle.x, vehicle.y), self.trails[LEADER_ID], key=follower_id,
+                                                         prefix=self.path_prefix)
         return est, trk, lat
 
 
@@ -261,6 +300,10 @@ class Simulation():
         # Leader control
         if self.leader_mode == LEADER_MODES.MANUAL:
             self.inputs[LEADER_ID] = self.leader_manual
+        elif self.leader_mode == LEADER_MODES.PATH:
+            leader = self.vehicles[LEADER_ID]
+            delta = self.leader_controller.compute(leader.x, leader.y, leader.theta, leader.vel)
+            self.inputs[LEADER_ID] = {'vel': self.config.leader.vel, 'delta': delta}
         else:
             new_input = self.get_leader_inputs()
             if new_input is not None:
@@ -294,6 +337,21 @@ class Simulation():
             self.history["trk"][follower_id].append(trk[follower_id])
             self.history["lat"][follower_id].append(lat[follower_id])
 
+        if self.leader_mode == LEADER_MODES.PATH:
+            self.record_leader_cte()
+
+
+    def record_leader_cte(self) -> None:
+        """Record the leader's cross-track error to the reference path, for the rear and front axle"""
+        leader = self.vehicles[LEADER_ID]
+        no_prefix = np.empty((0, 2))  # the reference path starts at the leader, so nothing is hidden behind it
+        front_x = leader.x + leader.wheelbase * math.cos(leader.theta)  # m
+        front_y = leader.y + leader.wheelbase * math.sin(leader.theta)  # m
+        self.history["lead_cte"].append(self.lateral_deviation((leader.x, leader.y), self.ref_path,
+                                                               key="leader", prefix=no_prefix))
+        self.history["lead_cte_front"].append(self.lateral_deviation((front_x, front_y), self.ref_path,
+                                                                     key="leader_front", prefix=no_prefix))
+
 
     def build_results(self) -> dict:
         """Package the history as arrays for saving and plotting"""
@@ -308,4 +366,7 @@ class Simulation():
             "lat": np.array([self.history["lat"][k] for k in ids]).T,
             "sim_dt": self.dt,
             "lidar_fov": self.config.sensors.lidar_fov_rad,
+            "ref_path": self.ref_path,  # (N, 2), empty outside PATH mode
+            "lead_cte": np.array(self.history["lead_cte"]),  # (steps,), empty outside PATH mode
+            "lead_cte_front": np.array(self.history["lead_cte_front"]),
         }

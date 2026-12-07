@@ -2,7 +2,7 @@
 
 
 ## Current status
-The convoying sim (`convoying_sim/`) is complete.  The planning sim (`planning_sim/`) is partly built: the height map loader, terrain analyzer, driveability analyzer (per-heading mask, vehicle limits in the `vehicle` config), and plotter are real.  The costmap, planner, and speed profile are still stubs with placeholder outputs, so the next step is the costmap (which should use the per-heading driveability stack) and then the planner.  The vehicle limits in `config.yaml` are untuned guesses for the F1Tenth.  Run with `.venv\Scripts\python.exe`.
+The convoying sim (`convoying_sim/`) is complete, including a `PATH` leader mode (Mack LaRosa's path following, `core/path_following/`).  The planning sim (`planning_sim/`) is partly built: the height map loader, terrain analyzer, driveability analyzer (per-heading mask, vehicle limits in the `vehicle` config), and plotter are real.  The costmap, planner, and speed profile are still stubs with placeholder outputs, so the next step is the costmap (which should use the per-heading driveability stack) and then the planner.  The vehicle limits in `config.yaml` are untuned guesses for the F1Tenth.  Run with `.venv\Scripts\python.exe`.
 
 
 ## What to do
